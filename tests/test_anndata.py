@@ -73,7 +73,7 @@ def test_h5ad_cli(tmp_path):
                 str(tmp_path / "model"),
                 "--input-mode",
                 "embedding",
-                "--smoke",
+                "--max-iterations", "3",
             ]
         )
         == 0

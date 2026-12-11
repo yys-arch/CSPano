@@ -1,12 +1,11 @@
 """Stage-chain fate readouts with explicit relative descendant output.
 
-These are conditional readouts of a fitted population model, not absolute
+These are conditional readouts of a fitted state dynamics model, not absolute
 clone growth estimates or calibrated probabilities for unobserved biology.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 from scipy import sparse
@@ -39,13 +38,6 @@ class IntervalOperator:
             raise ValueError("An observed source has no descendant support.")
         self.source_weight /= self.source_weight.sum()
 
-    @classmethod
-    def load(cls, folder: Path, source: str, target: str):
-        name = f"{source}_to_{target}".replace(".", "p")
-        with np.load(folder / f"metadata_{name}.npz", allow_pickle=True) as meta:
-            return cls(source, target, meta["source_cell_id"], meta["target_cell_id"],
-                       meta["source_weight"], sparse.load_npz(folder / f"coupling_{name}.npz"))
-
     def matrix(self, mode: str) -> sparse.csr_matrix:
         if mode == "relative_descendants":
             # Removing the source marginal retains nonconstant row output.
@@ -61,10 +53,10 @@ class IntervalOperator:
 class FateReadout:
     stage: str
     cell_id: np.ndarray
-    anchor_conditioned_score: np.ndarray
+    fate_score: np.ndarray
     labeled_endpoint_support: np.ndarray
-    known_success_mass_fraction: np.ndarray
-    possible_success_mass_fraction: np.ndarray
+    selected_mass_fraction: np.ndarray
+    upper_selected_mass_fraction: np.ndarray
     log_relative_descendant_output: np.ndarray
 
 
@@ -82,11 +74,11 @@ def summarize_messages(stage, ids, messages, weight):
 
 
 def chain_readout(operators: list[IntervalOperator], terminal_labels, *, mode="relative_descendants"):
-    """Propagate success, failure and unknown endpoint mass together.
+    """Propagate selected, alternative and unknown endpoint mass together.
 
-    Labels are 1 (known success), 0 (known failure), -1 (unlabeled).
+    Labels are 1 (selected outcome), 0 (known alternative), -1 (unlabeled).
     The score is conditional on labeled endpoints. Bounds apply only to the
-    model's represented terminal population, not all biological descendants.
+    model's represented terminal distribution, not all biological descendants.
     Intermediate ID sets must match; ordering is reconciled explicitly.
     """
     if not operators:

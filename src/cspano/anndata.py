@@ -189,6 +189,13 @@ def prepare_anndata(
         raise ValueError(
             "input_mode must be auto, embedding, layers, splicing or tfvelo"
         )
+    if not adata.var_names.is_unique or np.any(
+        np.char.strip(adata.var_names.to_numpy(dtype=str)) == ""
+    ):
+        raise ValueError("AnnData variable names must be unique and nonempty")
+    for value, name, minimum in [(n_pcs, "n_pcs", 1), (n_kinetic, "n_kinetic", 0)]:
+        if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+            raise ValueError(f"{name} must be an integer >= {minimum}")
     time = _times(adata.obs[time_key], time_mapping)
     if weight_key and sample_key:
         raise ValueError("Choose explicit cell weights or sample-balanced weights")
@@ -242,7 +249,7 @@ def prepare_anndata(
             )
             expression_layer = "M_total"
             velocity_layer = "velocity"
-            record = adata.uns["cellpano_tfvelo"]
+            record = adata.uns["cspano_tfvelo"]
             import json
 
             tf_metadata = dict(
@@ -270,6 +277,8 @@ def prepare_anndata(
                 adata, flavor="seurat", n_top_genes=2000, subset=True
             )
             components = min(n_pcs, adata.n_obs - 1, adata.n_vars - 1)
+            if components < 1:
+                raise ValueError("Splicing preprocessing requires at least two retained cells and genes")
             neighbors = min(30, adata.n_obs - 1)
             sc.pp.pca(adata, n_comps=components, svd_solver="arpack")
             sc.pp.neighbors(adata, n_neighbors=neighbors, n_pcs=components)

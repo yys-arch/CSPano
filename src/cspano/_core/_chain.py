@@ -1,4 +1,4 @@
-"""Uninterrupted forward population propagation through fitted operators."""
+"""Uninterrupted forward distribution propagation through fitted operators."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -41,11 +41,11 @@ class ForwardState:
     log_relative_total_output: float
 
 
-def forward_population(operators: list[IntervalOperator], initial_weight=None):
+def forward_distribution(operators: list[IntervalOperator], initial_weight=None):
     """Normalize only global scale; do not reset to observed intermediate weights.
 
     The arbitrary stage-wide output scale is retained for algebra diagnostics,
-    never interpreted as absolute biological population growth.
+    never interpreted as absolute cell-number changes.
     """
     if not operators:
         raise ValueError("At least one interval is required")
@@ -68,7 +68,7 @@ def forward_population(operators: list[IntervalOperator], initial_weight=None):
 
 
 def boundary_diagnostics(operators, initial_weight=None):
-    states = forward_population(operators, initial_weight)
+    states = forward_distribution(operators, initial_weight)
     rows = []
     for index, operator in enumerate(operators):
         source = align_weight(states[index].cell_id, states[index].weight, operator.source_ids)

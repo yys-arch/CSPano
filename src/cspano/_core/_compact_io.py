@@ -8,13 +8,14 @@ from scipy import sparse
 
 from .api import StageInterval
 from ..inputs import sha
-from ._fit import JointConfig, PathIntervalFit
+from ._fit import PathIntervalFit
+from ..config import FitConfig as ModelConfig
 from ._paths import PathConfig
-from ._numerics import FitConfig, IntervalFit, SmoothBasis
+from ._numerics import IntervalFit, SmoothBasis
 from ._compact_paths import CompactGuidedPaths
 from ._implicit_paths import ImplicitGuidedPaths
 
-SCHEMA = 'cellpano.model'
+SCHEMA = 'cspano.model'
 
 
 def save_model(model, folder):
@@ -37,14 +38,14 @@ def save_model(model, folder):
             forecast_end_velocity=p.forecast_end_velocity, target_end_velocity=p.target_end_velocity,
             block_size=p.block_size)
         records.append(dict(source_stage=interval.source_stage, target_stage=interval.target_stage,
-            source_time=interval.source_time, target_time=interval.target_time, audit=f.audit))
+            source_time=interval.source_time, target_time=interval.target_time, diagnostics=f.diagnostics))
     # The public wrapper completes the algorithm/version manifest before return.
     info = dict(complete=True,
         schema=SCHEMA,
         joint_config=asdict(model.joint_config), path_config=asdict(model.path_config),
         intervals=records, trace=model.trace,
         artifacts={p.name: sha(p) for p in sorted(folder.glob('*.npz'))})
-    (folder/'MODEL_MANIFEST.json').write_text(json.dumps(info, indent=2)+'\n')
+    (folder/'MODEL_MANIFEST.json').write_text(json.dumps(info, indent=2)+'\n', encoding="utf-8")
     return folder
 
 
@@ -69,7 +70,7 @@ def load_model(folder, model_class, info):
         paths = CompactGuidedPaths(x, y, d['row'], d['col'], d['route_length'], d['route_cost'],
             d['local_direction_cost'], empty, empty, np.empty(0, int),
             np.empty((0, x.shape[1])), np.empty((0, x.shape[1])), np.empty(0), np.empty(0),
-            sparse.csr_matrix((len(x)+len(y),)*2), record['audit']['endpoint_bandwidth'], record['audit'].copy())
+            sparse.csr_matrix((len(x)+len(y),)*2), record['diagnostics']['endpoint_bandwidth'], record['diagnostics'].copy())
         paths.attach_forecast(d['forecast'], d['forecast_end_velocity'], d['target_end_velocity'],
                               dt, int(d['block_size']))
         paths = ImplicitGuidedPaths.from_compact(paths)
@@ -77,10 +78,10 @@ def load_model(folder, model_class, info):
             sparse.load_npz(folder/f'interval_{k}_kernel.npz'), sparse.load_npz(folder/f'interval_{k}_prior.npz'),
             d['delta_g'], d['coefficients'], float(d['offset']),
             SmoothBasis(d['basis_centers'], float(d['basis_bandwidth'])),
-            sparse.load_npz(folder/f'interval_{k}_coupling.npz'), d['prediction'], info['trace'], record['audit'], FitConfig())
+            sparse.load_npz(folder/f'interval_{k}_coupling.npz'), d['prediction'], info['trace'], record['diagnostics'])
         intervals.append(StageInterval(record['source_stage'], record['target_stage'],
             record['source_time'], record['target_time'], d['source_ids'], d['target_ids'],
             PathIntervalFit(endpoint, paths)))
-    result = model_class(intervals, info['trace'], JointConfig(**info['joint_config']), PathConfig(**info['path_config']))
+    result = model_class(intervals, info['trace'], ModelConfig(**info['joint_config']), PathConfig(**info['path_config']))
     result.validate()
     return result

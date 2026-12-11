@@ -1,4 +1,4 @@
-"""Hash-verified models and population queries."""
+"""Fitted models and state distribution queries."""
 
 from dataclasses import asdict
 import hashlib
@@ -8,35 +8,17 @@ import shutil
 import tempfile
 
 from ._core._compact_io import SCHEMA, load_model, save_model
-from ._core.api import PopulationModel
+from ._core.api import StateDynamicsModel
 from ._version import __version__
-from .ancestry import trace_ancestry
+from .origins import trace_origins
 
 # Variant identifier in the 1.0 model file format.
-VARIANT = "CellPano"
 MODEL_NAME = "CSPano"
 # Saved marker used to apply target-density correction only once.
 DENSITY_CORRECTED_PROPENSITY_TAG = "weighted_target_density_corrected"
 
 
-def _readable_manifest(manifest):
-    if manifest.get("scientific_variant") == VARIANT:
-        return manifest
-    if (
-        manifest.get("serialization_schema") != "OmniState_time_guided_implicit_computation_experiment_v1"
-        or manifest.get("scientific_variant") != "time_guided_flow_observation_likelihood_dev_v1"
-    ):
-        raise ValueError("Expected a saved CSPano model")
-    # The frozen paper models use the same arrays under their earlier manifest format.
-    intervals = []
-    for item in manifest["intervals"]:
-        audit = item["audit"].copy()
-        if audit.get("prior_variant") == "weighted_target_density_corrected_v1":
-            audit["prior_variant"] = DENSITY_CORRECTED_PROPENSITY_TAG
-        intervals.append(dict(item, audit=audit))
-    return dict(manifest, schema=SCHEMA, intervals=intervals)
-
-class Model(PopulationModel):
+class Model(StateDynamicsModel):
     """Fitted CSPano (Cell State Panorama) model."""
 
     def save(self, destination):
@@ -49,18 +31,18 @@ class Model(PopulationModel):
         )
         try:
             folder = save_model(self, temporary / "model")
-            manifest = json.loads((folder / "MODEL_MANIFEST.json").read_text())
+            manifest = json.loads((folder / "MODEL_MANIFEST.json").read_text(encoding="utf-8"))
             manifest.update(
-                scientific_variant=VARIANT,
+                model_name=MODEL_NAME,
                 release_version=__version__,
                 prior_variant=(
                     DENSITY_CORRECTED_PROPENSITY_TAG
                     if all(
-                        i.audit.get("prior_variant") == DENSITY_CORRECTED_PROPENSITY_TAG for i in self.intervals
+                        i.diagnostics.get("prior_variant") == DENSITY_CORRECTED_PROPENSITY_TAG for i in self.intervals
                     )
                     else "uncorrected"
                 ),
-                population_fit_term="mean_observed_to_predicted_snapshot_KL",
+                distribution_fit_term="mean_observed_to_predicted_snapshot_KL",
                 likelihood_coefficient=1.0,
                 fit_metadata=getattr(self, "fit_metadata", {}),
             )
@@ -76,7 +58,7 @@ class Model(PopulationModel):
                 )
             (folder / "MODEL_MANIFEST.json").write_text(
                 json.dumps(manifest, indent=2) + "\n"
-            )
+            , encoding="utf-8")
             # Reserving the destination prevents concurrent saves from replacing a model.
             destination.mkdir()
             try:
@@ -94,8 +76,10 @@ class Model(PopulationModel):
     @classmethod
     def load(cls, destination):
         destination = Path(destination)
-        manifest = json.loads((destination / "MODEL_MANIFEST.json").read_text())
-        model = load_model(destination, cls, _readable_manifest(manifest))
+        manifest = json.loads((destination / "MODEL_MANIFEST.json").read_text(encoding="utf-8"))
+        if manifest.get("model_name") != MODEL_NAME or manifest.get("schema") != SCHEMA:
+            raise ValueError("Expected a saved CSPano model")
+        model = load_model(destination, cls, manifest)
         model.fit_metadata = manifest.get("fit_metadata", {})
         model.manifest = manifest
         model.coordinate_map = {}
@@ -112,7 +96,7 @@ class Model(PopulationModel):
                 model.coordinate_map = {key: data[key].copy() for key in data.files}
         return model
 
-    def iter_population(self, time, *, block_size=4096):
+    def iter_state_distribution(self, time, *, block_size=4096):
         """Yield positions, tangents and normalized relative mass at a query time."""
         import numpy as np
 
@@ -145,14 +129,125 @@ class Model(PopulationModel):
         ):
             yield position, tangent, mass[start:stop]
 
-    def trace_ancestry(self, endpoint_ids, *, end_stage=None):
+    def trace_origins(self, endpoint_ids, *, end_stage=None):
         """Trace cell IDs in the selected stage, defaulting to the final stage."""
-        return trace_ancestry(self.intervals, endpoint_ids, end_stage=end_stage)
+        return trace_origins(self.intervals, endpoint_ids, end_stage=end_stage)
+
+    @property
+    def config(self):
+        """Configuration used for fitting."""
+        return self.joint_config
+
+    def stage_dynamics(self, labels):
+        """Summarize transition tendencies and relative mass adjustments by annotated state.
+
+        Parameters
+        ----------
+        labels : pandas.Series
+            Cell-state annotations indexed by unique fitted cell identifiers.
+
+        Returns
+        -------
+        dict
+            ``transitions`` and ``mass_adjustment`` tables for all intervals.
+        """
+        import numpy as np
+        import pandas as pd
+
+        if not isinstance(labels, pd.Series) or not labels.index.is_unique:
+            raise ValueError("Provide a pandas Series indexed by unique cell IDs")
+        ids = [self.intervals[0].source_ids, *[i.target_ids for i in self.intervals]]
+        missing = pd.Index(np.concatenate(ids)).unique().difference(labels.index)
+        if len(missing):
+            raise ValueError(f"Missing annotations for {len(missing)} fitted cells")
+        aligned = [labels.reindex(x).astype("string").fillna("Unannotated").to_numpy(dtype=str)
+                   for x in ids]
+        rows = []
+        for k, interval in enumerate(self.intervals):
+            f = interval._fit
+            transported = np.asarray(interval.source_weight @ interval.T).ravel()
+            for state in np.unique(aligned[k + 1]):
+                mask = aligned[k + 1] == state
+                p = float(transported[mask].sum())
+                q = float(interval.prediction[mask].sum())
+                rows.append(dict(source_stage=interval.source_stage,
+                                 target_stage=interval.target_stage,
+                                 source_time=interval.source_time,
+                                 target_time=interval.target_time, state=state,
+                                 transported_mass=p, predicted_mass=q,
+                                 observed_mass=float(f.target_weight[mask].sum()),
+                                 mean_M=float(transported[mask] @ interval.M[mask] / p) if p > 0 else np.nan,
+                                 mass_ratio=q / p if p > 0 else np.nan))
+        return {"transitions": self._aggregate_transitions(aligned),
+                "mass_adjustment": pd.DataFrame(rows)}
+
+    def fate_scores(self, terminal_labels):
+        """Infer cell-specific fate scores conditional on labeled terminal outcomes.
+
+        Labels are 1 (selected), 0 (alternative) or -1 (unknown).
+        """
+        import pandas as pd
+
+        if not isinstance(terminal_labels, pd.Series) or not terminal_labels.index.is_unique:
+            raise ValueError("Provide terminal labels as a Series indexed by unique cell IDs")
+        ids = self.intervals[-1].target_ids
+        if len(pd.Index(ids).difference(terminal_labels.index)):
+            raise ValueError("Terminal labels must cover every fitted terminal cell")
+        labels = terminal_labels.reindex(ids).fillna(-1).to_numpy()
+        results = self._map_terminal_labels(labels)
+        return pd.concat([pd.DataFrame(dict(stage=stage, cell_id=result.cell_id,
+                    fate_score=result.fate_score,
+                    labeled_endpoint_support=result.labeled_endpoint_support,
+                    selected_mass_fraction=result.selected_mass_fraction,
+                    upper_selected_mass_fraction=result.upper_selected_mass_fraction,
+                    log_relative_descendant_output=result.log_relative_descendant_output))
+                    for stage, result in results.items()], ignore_index=True)
+
+    def decode_expression(self, positions, *, genes=None, log_scale=False):
+        """Reconstruct expression from fitted molecular coordinates.
+
+        Available for gene-space input modes with a stored expression map.
+        Returns a position-by-gene array in the supplied gene order. The result is
+        a low-dimensional reconstruction, not an observed transcript count.
+        """
+        import numpy as np
+        import pandas as pd
+
+        mapping = getattr(self, "coordinate_map", {})
+        if not {"loading", "mean", "coordinate_scale", "gene_ids"} <= mapping.keys():
+            raise ValueError("This model has no expression coordinate map; use a gene-space input mode")
+        x = np.asarray(positions, dtype=float)
+        loading = mapping["loading"]
+        if x.ndim != 2 or x.shape[1] != loading.shape[1] or not np.isfinite(x).all():
+            raise ValueError("Positions must be a finite cell-by-coordinate array matching the model")
+        index = pd.Index(mapping["gene_ids"])
+        columns = np.arange(len(index)) if genes is None else index.get_indexer([genes] if isinstance(genes, str) else list(genes))
+        if np.any(columns < 0):
+            raise ValueError("Requested genes are absent from the expression coordinate map")
+        value = (x * float(mapping["coordinate_scale"])) @ loading[columns].T + mapping["mean"][columns]
+        return value if log_scale else np.expm1(value)
+
+    def mean_expression(self, times, *, genes=None, log_scale=False, block_size=4096):
+        """Return mass-weighted mean reconstructed expression at requested times."""
+        import numpy as np
+        import pandas as pd
+
+        mapping = getattr(self, "coordinate_map", {})
+        if "gene_ids" not in mapping:
+            raise ValueError("This model has no expression coordinate map")
+        genes = list(mapping["gene_ids"]) if genes is None else ([genes] if isinstance(genes, str) else list(genes))
+        times = np.atleast_1d(np.asarray(times, dtype=float))
+        rows = []
+        for time in times:
+            mean = np.zeros(len(genes))
+            for positions, _, mass in self.iter_state_distribution(time, block_size=block_size):
+                mean += mass @ self.decode_expression(positions, genes=genes, log_scale=log_scale)
+            rows.append(mean)
+        return pd.DataFrame(rows, index=pd.Index(times, name="time"), columns=genes)
 
     def info(self):
         return dict(
             model_name=MODEL_NAME,
-            variant=MODEL_NAME,
             intervals=len(self.intervals),
             time_range=[self.intervals[0].source_time, self.intervals[-1].target_time],
             cells=[

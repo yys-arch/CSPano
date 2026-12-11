@@ -9,7 +9,7 @@ description = "Profiling cell state dynamics from time-resolved single-cell data
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
-license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+license-files = ["LICENSE"]
 dependencies = ["numpy>=2.0", "scipy>=1.12", "scikit-learn>=1.4", "torch>=2.2", "pandas>=2.0", "anndata>=0.10"]
 
 [project.optional-dependencies]

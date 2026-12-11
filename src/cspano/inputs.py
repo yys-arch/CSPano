@@ -6,7 +6,7 @@ import json
 import math
 import zipfile
 
-SCHEMA = "cellpano.snapshots"
+SCHEMA = "cspano.snapshots"
 ARRAYS = {"position", "velocity", "weight", "confidence", "time", "cell_id"}
 
 
@@ -22,7 +22,7 @@ def load_inputs(manifest_path, max_input_bytes=512_000_000):
     import numpy as np
 
     manifest_path = Path(manifest_path).resolve()
-    document = json.loads(manifest_path.read_text())
+    document = json.loads(manifest_path.read_text(encoding="utf-8"))
     if set(document) != {
         "schema",
         "coordinate_system",
@@ -154,7 +154,7 @@ def load_inputs(manifest_path, max_input_bytes=512_000_000):
             cells=sum(len(row["position"]) for row in raw),
             molecular_dimensions=dimension,
             declared_input_array_bytes=bytes_total,
-            hidden_subsampling=False,
-            molecular_basis_and_velocity_semantics_are_user_declared=True,
+            subsampling=False,
+            
         ),
     )

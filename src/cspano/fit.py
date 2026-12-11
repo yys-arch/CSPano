@@ -9,7 +9,7 @@ from .config import FitConfig
 from .model import Model, DENSITY_CORRECTED_PROPENSITY_TAG
 from ._optimizer import Optimizer
 from ._core._fit import PathIntervalFit, _canonical_snapshots
-from ._core._numerics import IntervalFit, FitConfig as EndpointConfig, make_basis
+from ._core._numerics import IntervalFit, make_basis
 from ._core._guide import GuideConfig, LocalDriftGuide, calibrated_forecast, _validate_guide
 from ._core._support import SupportConfig
 from ._core._paths import PathConfig
@@ -70,7 +70,7 @@ def _fit_intervals(
         coupling = sparse.csr_matrix(
             (array(output["mass"]), (paths.row, paths.col)), shape=shape
         )
-        transform = state["growth_transform"]
+        transform = state["adjustment_transform"]
         coefficients = np.linalg.lstsq(transform, array(state["theta"]), rcond=None)[0]
         basis = state["export_basis"]
         raw = basis.evaluate(old.target) @ coefficients
@@ -79,8 +79,8 @@ def _fit_intervals(
         np.testing.assert_allclose(
             raw - offset, array(output["g"]), atol=1e-8, rtol=1e-8
         )
-        audit = dict(
-            old.audit,
+        diagnostics = dict(
+            old.diagnostics,
             joint_config=asdict(config),
             prior_variant=DENSITY_CORRECTED_PROPENSITY_TAG,
             final_objective=selected["objective"],
@@ -101,20 +101,21 @@ def _fit_intervals(
             coupling,
             array(output["pred"]),
             trace,
-            audit,
-            EndpointConfig(),
+            diagnostics,
         )
         fitted.append(replace(original, _fit=PathIntervalFit(endpoint, paths)))
     model = Model(
         fitted,
         trace,
-        replace(config, max_iterations=selected["iterations"]),
+        config,
         path_config,
     )
     model.fit_metadata = dict(
         selected_start=selected["start"],
+        iterations=selected["iterations"],
+        max_iterations_per_start=max_iterations,
         device=device,
-        final50_gate_pass=selected["final50_gate_pass"],
+        converged_last_50=selected["converged_last_50"],
         boundary=float(boundary),
         starts=[
             {k: v for k, v in result.items() if k != "parameters"} for result in results
@@ -189,7 +190,7 @@ def fit(
     for value in [max_candidate_paths, max_geometry_bytes]:
         if isinstance(value, bool) or not isinstance(value, int) or value < 1:
             raise ValueError("Geometry budgets must be positive integers")
-    # Build fixed candidate geometry before joint fitting of the population chain.
+    # Build fixed candidate geometry before joint fitting of the distribution chain.
     guide = LocalDriftGuide(snapshots, guide_config)
     intervals = []
     stored = 0
@@ -208,7 +209,7 @@ def fit(
             max_geometry_bytes=max_geometry_bytes - stored,
         )
         stored += paths.storage_report()["stored_array_bytes"]
-        paths.audit["expression_clock_calibration"] = record
+        paths.diagnostics["expression_clock_calibration"] = record
         prediction = np.asarray(initial_weight @ prior).ravel()
         basis = make_basis(target.position, config.n_g_basis)
         coupling = sparse.diags(initial_weight) @ prior
@@ -227,8 +228,7 @@ def fit(
             coupling,
             prediction,
             [],
-            paths.audit,
-            EndpointConfig(),
+            paths.diagnostics,
         )
         intervals.append(
             StageInterval(
@@ -254,16 +254,19 @@ def fit(
 
 
 def refit(model, *, config=None, device="cpu", max_iterations=None, progress=None):
-    """Refit saved candidate paths with the final objective and two starts."""
+    """Fit again using saved candidate paths and the original fitting configuration.
+
+    Pass a FitConfig to change optimization settings. Input preprocessing and
+    path construction are not repeated.
+    """
     if not isinstance(model, Model):
         model = Model.load(model)
     model.validate()
-    config = config or FitConfig(
-        direction_features=model.joint_config.direction_features,
-        feature_seed=model.joint_config.feature_seed,
-        prior_log_cost_scale=model.joint_config.prior_log_cost_scale,
-    )
-    corrected = [i.audit.get("prior_variant") == DENSITY_CORRECTED_PROPENSITY_TAG for i in model.intervals]
+    if config is None:
+        config = FitConfig(**asdict(model.joint_config))
+    if config.prior_log_cost_scale != model.joint_config.prior_log_cost_scale:
+        raise ValueError("Changing prior_log_cost_scale requires a new fit from input data")
+    corrected = [i.diagnostics.get("prior_variant") == DENSITY_CORRECTED_PROPENSITY_TAG for i in model.intervals]
     if any(corrected) and not all(corrected):
         raise ValueError("Mixed corrected and uncorrected interval priors")
     result = _fit_intervals(

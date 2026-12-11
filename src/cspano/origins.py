@@ -7,7 +7,7 @@ import pandas as pd
 
 
 @dataclass
-class AncestryTrace:
+class OriginTrace:
     """Model-inferred source distribution for a selected cohort at one stage."""
 
     end_stage: str
@@ -28,7 +28,7 @@ class AncestryTrace:
         )
 
     def composition(self, labels):
-        """Sum ancestry weights by stage and annotation indexed by cell ID."""
+        """Sum origin weights by stage and annotation indexed by cell ID."""
         if not isinstance(labels, pd.Series) or not labels.index.is_unique:
             raise ValueError("Provide a pandas Series of labels indexed by unique cell IDs")
         cells = self.cells
@@ -40,7 +40,7 @@ class AncestryTrace:
         return (cells.groupby(["stage", "time", "label"], sort=False, as_index=False)
                 .weight.sum().rename(columns={"weight": "fraction"}))
 
-    def iter_population(self, time, *, block_size=4096):
+    def iter_state_distribution(self, time, *, block_size=4096):
         """Yield positions, velocities and cohort weights for retained paths.
 
         Weights are fixed within each interval and sum to one across blocks.
@@ -74,7 +74,7 @@ def _target_multiplier(weight, marginal):
     return np.divide(weight, marginal, out=np.zeros_like(weight), where=marginal > 0)
 
 
-def trace_ancestry(intervals, endpoint_ids, *, end_stage=None):
+def trace_origins(intervals, endpoint_ids, *, end_stage=None):
     if end_stage is not None:
         for k, interval in enumerate(intervals):
             if interval.target_stage == end_stage:
@@ -97,10 +97,10 @@ def trace_ancestry(intervals, endpoint_ids, *, end_stage=None):
     terminal[index] = last.prediction[index]
     total = float(terminal.sum())
     if not np.isfinite(total) or total <= 0:
-        raise ValueError("Selected endpoints have no fitted population mass")
+        raise ValueError("Selected endpoints have no fitted probability mass")
     weights = [terminal / total]
     for interval in reversed(intervals):
         # Dividing by the column marginal allocates each target's weight to its sources.
         previous = interval.coupling @ _target_multiplier(weights[-1], interval.prediction)
         weights.append(previous)
-    return AncestryTrace(last.target_stage, total, tuple(intervals), tuple(reversed(weights)))
+    return OriginTrace(last.target_stage, total, tuple(intervals), tuple(reversed(weights)))

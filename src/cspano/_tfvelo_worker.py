@@ -65,7 +65,7 @@ def main():
     data.varm.clear()
     genes = {gene: i for i, gene in enumerate(data.var_names)}
     links = {}
-    lines = Path(args.network).read_text().splitlines()
+    lines = Path(args.network).read_text(encoding="utf-8").splitlines()
     header = lines[0].split("\t") if lines else []
     normalized = [word.strip().lower() for word in header]
     if "tf" in normalized and "target" in normalized:
@@ -223,7 +223,7 @@ def main():
     for source_file in sorted(source_root.rglob("*.py")):
         source_digest.update(source_file.relative_to(source_root).as_posix().encode())
         source_digest.update(source_file.read_bytes())
-    data.uns["cellpano_tfvelo"] = dict(
+    data.uns["cspano_tfvelo"] = dict(
         targets=selected,
         parameters=json.dumps(parameters),
         resource_sha256=hashlib.sha256(Path(args.network).read_bytes()).hexdigest(),

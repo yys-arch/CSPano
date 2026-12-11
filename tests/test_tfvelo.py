@@ -73,7 +73,7 @@ def test_auto_selects_tfvelo_without_both_splicing_layers(monkeypatch, present_l
         result.layers["M_total"] = rng.gamma(2, 1, data.shape)
         result.layers["velocity"] = rng.normal(scale=0.1, size=data.shape)
         result.var["velocity_genes"] = True
-        result.uns["cellpano_tfvelo"] = dict(
+        result.uns["cspano_tfvelo"] = dict(
             targets=["G0"],
             parameters=json.dumps({}),
             resource_sha256="test",
@@ -91,7 +91,7 @@ def test_auto_selects_tfvelo_without_both_splicing_layers(monkeypatch, present_l
 
 
 def test_native_tfvelo_fit(tmp_path):
-    source = os.environ.get("CELLPANO_TFVELO_SOURCE")
+    source = os.environ.get("CSPANO_TFVELO_SOURCE")
     if source is None and importlib.util.find_spec("TFvelo") is None:
         pytest.skip("Native TFvelo source is an optional dependency")
     theta = np.linspace(0, 2 * np.pi, 96, endpoint=False)
@@ -111,7 +111,7 @@ def test_native_tfvelo_fit(tmp_path):
         var=pd.DataFrame(index=["TF1", "TF2", "G1", "G2"]),
     )
     network = tmp_path / "network.tsv"
-    network.write_text("TF\ttarget\nTF1\tG1\nTF2\tG1\nTF1\tG2\nTF2\tG2\n")
+    network.write_text("TF\ttarget\nTF1\tG1\nTF2\tG1\nTF1\tG2\nTF2\tG2\n", encoding="utf-8")
     data.write_h5ad(tmp_path / "input.h5ad")
     model = fit(
         tmp_path / "input.h5ad",

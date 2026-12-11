@@ -1,81 +1,18 @@
 """Weights, smoothing bases and fitted interval arrays."""
 from __future__ import annotations
-
-
-from dataclasses import asdict, dataclass, field
-
-
+from dataclasses import dataclass
 from typing import Any
-
-
 import numpy as np
-
-
-import torch
-
-
 from scipy import sparse
-
-
 from sklearn.neighbors import NearestNeighbors
-
-
-@dataclass(frozen=True)
-class FitConfig:
-    n_neighbors: int = 64
-    reverse_neighbors: int = 4
-    n_g_basis: int = 16
-    direction_weight: float = 1.0
-    temporal_weight: float = 2.0
-    kernel_penalty: float = 0.01
-    g_magnitude_penalty: float = 0.10
-    g_smoothness_penalty: float = 0.05
-    max_iterations: int = 400
-    learning_rate: float = 0.15
-    convergence_tolerance: float = 1e-9
-    max_backtracks: int = 14
-    prior_cost_cap: float = 40.0
-    reference_time: float = 1.0
-    net_direction_weight: float = 1.0
-    backward_flux_weight: float = 0.2
-    field_smoothness_weight: float = 0.02
-    direction_norm_floor: float = 0.02
-    impute_missing_direction: bool = True
-
-    def validate(self) -> None:
-        for name in ["n_neighbors", "reverse_neighbors", "n_g_basis"]:
-            value = getattr(self, name)
-            if not isinstance(value, int) or value < 1:
-                raise ValueError(f"{name} must be a positive integer.")
-        for name in ["max_iterations", "max_backtracks"]:
-            value = getattr(self, name)
-            if not isinstance(value, int) or value < 0:
-                raise ValueError(f"{name} must be a nonnegative integer.")
-        for name in ["direction_weight", "temporal_weight", "kernel_penalty",
-                     "g_magnitude_penalty", "g_smoothness_penalty", "convergence_tolerance",
-                     "net_direction_weight", "backward_flux_weight", "field_smoothness_weight"]:
-            value = getattr(self, name)
-            if not np.isfinite(value) or value < 0:
-                raise ValueError(f"{name} must be finite and nonnegative.")
-        for name in ["learning_rate", "prior_cost_cap", "reference_time", "direction_norm_floor"]:
-            if not np.isfinite(getattr(self, name)) or getattr(self, name) <= 0:
-                raise ValueError(f"{name} must be finite and positive.")
 
 
 def normalize_weights(weights: np.ndarray, n: int) -> np.ndarray:
     weights = np.asarray(weights, dtype=np.float64)
     if weights.shape != (n,) or not np.all(np.isfinite(weights)) or np.any(weights <= 0):
-        raise ValueError("Particle weights must be finite, positive and match the population.")
+        raise ValueError("Particle weights must be finite, positive and match the state coordinates.")
     weights = weights / weights.max()
     return weights / weights.sum()
-
-
-def js_divergence(p: np.ndarray, q: np.ndarray) -> float:
-    p, q = np.asarray(p, dtype=float), np.asarray(q, dtype=float)
-    p, q = p / p.sum(), q / q.sum()
-    mid = (p + q) / 2
-    return float(0.5 * np.sum(p * np.log(np.maximum(p, 1e-300) / np.maximum(mid, 1e-300)))
-                 + 0.5 * np.sum(q * np.log(np.maximum(q, 1e-300) / np.maximum(mid, 1e-300))))
 
 
 @dataclass
@@ -120,41 +57,6 @@ def graph_edges(points: np.ndarray, k: int = 12):
     return row, col, weights / max(weights.sum(), 1e-300)
 
 
-def sparse_log_softmax(logits: torch.Tensor, row: torch.Tensor, n_rows: int) -> torch.Tensor:
-    maxima = torch.full((n_rows,), -torch.inf, dtype=logits.dtype)
-    maxima.scatter_reduce_(0, row, logits, reduce="amax", include_self=True)
-    numerator = torch.exp(logits - maxima[row])
-    denominator = torch.zeros(n_rows, dtype=logits.dtype).index_add(0, row, numerator)
-    return logits - maxima[row] - torch.log(denominator[row])
-
-
-def direction_evidence(source, velocity, confidence, impute=True):
-    """Keep observed directions; impute only missing, locally concordant ones.
-
-    This uses the source snapshot alone, not targets, fate labels or truth.
-    Imputed directions have reduced confidence and cannot provide speed units.
-    """
-    norm = np.linalg.norm(velocity, axis=1)
-    observed = (norm > 1e-10) & (confidence > 0)
-    direction = velocity / np.maximum(norm[:, None], 1e-10)
-    output_confidence = confidence.copy()
-    output_confidence[~observed] = 0
-    imputed = np.zeros(len(source), dtype=bool)
-    if impute and np.any(observed) and len(source) > 1:
-        distance, index = NearestNeighbors(n_neighbors=min(17, len(source))).fit(source).kneighbors(source)
-        distance, index = distance[:, 1:], index[:, 1:]
-        width = max(float(np.median(distance)), 1e-8)
-        local_weight = np.exp(-0.5 * (distance / width)**2) * output_confidence[index]
-        total = local_weight.sum(axis=1)
-        consensus = np.sum(local_weight[:, :, None] * direction[index], axis=1) / np.maximum(total[:, None], 1e-12)
-        concordance = np.linalg.norm(consensus, axis=1)
-        count = observed[index].sum(axis=1)
-        imputed = (~observed) & (count >= 4) & (concordance >= 0.8) & (total > 1e-8)
-        direction[imputed] = consensus[imputed] / concordance[imputed, None]
-        output_confidence[imputed] = np.minimum(0.4, 0.5 * total[imputed] / index.shape[1] * concordance[imputed])
-    return direction, output_confidence, observed, imputed
-
-
 @dataclass
 class IntervalFit:
     source: np.ndarray
@@ -171,8 +73,7 @@ class IntervalFit:
     coupling: sparse.csr_matrix
     prediction: np.ndarray
     trace: list[dict[str, Any]]
-    audit: dict[str, Any]
-    config: FitConfig = field(repr=False)
+    diagnostics: dict[str, Any]
 
     @property
     def descendant_kernel(self) -> sparse.csr_matrix:
@@ -214,5 +115,5 @@ class IntervalFit:
     def branch_probability(self, target_mask: np.ndarray) -> np.ndarray:
         mask = np.asarray(target_mask, dtype=float)
         if mask.shape != (len(self.target),) or not np.all(np.isfinite(mask)) or np.any((mask < 0) | (mask > 1)):
-            raise ValueError("Branch mask must match the target population.")
+            raise ValueError("Branch mask must match the target distribution.")
         return np.asarray(self.descendant_kernel @ mask).ravel()

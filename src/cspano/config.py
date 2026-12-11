@@ -1,4 +1,4 @@
-"""Final-model defaults."""
+"""Fitting configuration."""
 
 from dataclasses import dataclass
 from ._core._fit import JointConfig
@@ -13,4 +13,3 @@ class FitConfig(JointConfig):
     local_direction_penalty: float = 0.05
     boundary_penalty: float = 0.02
     max_iterations: int = 2000
-    max_backtracks: int = 28

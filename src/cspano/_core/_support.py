@@ -1,4 +1,4 @@
-"""Explicit endpoint support; no annotations, cell filtering or hidden fallback."""
+"""Candidate endpoint selection and transition propensities."""
 from dataclasses import asdict, dataclass
 
 import numpy as np
@@ -50,14 +50,13 @@ def endpoint_pairs(forecast, target, config):
     outgoing, incoming = np.bincount(row, minlength=n), np.bincount(col, minlength=m)
     if np.any(outgoing == 0) or np.any(incoming == 0):
         raise AssertionError('Endpoint support must retain every source and every target')
-    audit = dict(support_config=asdict(config), endpoint_support_mode=config.mode,
+    diagnostics = dict(support_config=asdict(config), endpoint_support_mode=config.mode,
                  dense_endpoint_pairs=n*m, retained_endpoint_pairs=len(row),
                  retained_pair_fraction=float(len(row)/(n*m)),
                  source_outdegree=outgoing.tolist(), target_indegree=incoming.tolist(),
                  zero_outdegree_source_count=0, uncovered_target_count=0,
-                 reverse_neighbors_are_coverage_not_lineage_evidence=True,
                  cells_subsampled=False, sparse_tail_is_not_propagated=config.mode == 'sparse')
-    return row, col, audit
+    return row, col, diagnostics
 
 
 def mass_controlled_pairs(forecast, target, guide_config, config, max_paths):
@@ -97,7 +96,7 @@ def mass_controlled_pairs(forecast, target, guide_config, config, max_paths):
     incoming = np.bincount(col, minlength=len(target.position))
     if np.any(outgoing == 0) or np.any(incoming == 0):
         raise AssertionError('Mass-controlled support lost source or target coverage')
-    audit = dict(support_config=asdict(config), endpoint_support_mode=config.mode,
+    diagnostics = dict(support_config=asdict(config), endpoint_support_mode=config.mode,
         omitted_prior_mass_budget=float(config.omitted_mass_budget),
         minimum_retained_prior_mass_before_reverse=float(np.concatenate(retained_parts).min()),
         retained_pairs_before_reverse=total, retained_endpoint_pairs=len(row),
@@ -106,8 +105,8 @@ def mass_controlled_pairs(forecast, target, guide_config, config, max_paths):
         source_outdegree=outgoing.tolist(), target_indegree=incoming.tolist(),
         zero_outdegree_source_count=0, uncovered_target_count=0, cells_subsampled=False,
         sparse_tail_is_not_propagated=True, labels_used_for_support_selection=False,
-        reverse_neighbors_are_coverage_not_lineage_evidence=True)
-    return row, col, audit
+        )
+    return row, col, diagnostics
 
 
 def supported_prior(forecast, target, row, col, guide_config, support_config):
@@ -115,7 +114,7 @@ def supported_prior(forecast, target, row, col, guide_config, support_config):
 
     Sparse likelihood is conditioned on retained endpoints. Lost probability is
     reported, not invented as an unobserved descendant or silently renormalized
-    away in the support audit. The inherited absolute-energy cap is unchanged.
+    away in the support diagnostics. The absolute-energy cap bounds extreme costs.
     """
     from scipy.spatial.distance import cdist
 
@@ -149,11 +148,11 @@ def supported_prior(forecast, target, row, col, guide_config, support_config):
             full_log_z[i:stop] = np.logaddexp(full_log_z[i:stop], logsumexp(log_weight, axis=1))
     retained_mass = np.minimum(1., np.exp(retained_log_z-full_log_z))
     entropy = np.add.reduceat(-probability*np.log(np.maximum(probability, 1e-300)), starts)
-    audit = dict(nearest_target_distance=nearest.tolist(),
+    diagnostics = dict(nearest_target_distance=nearest.tolist(),
                  target_mass_only_prior=(.5*nearest**2/bandwidth**2 >= guide_config.log_prior_cap).tolist(),
                  retained_full_prior_mass=retained_mass.tolist(),
                  discarded_full_prior_mass=(1-retained_mass).tolist(),
                  conditional_prior_entropy=entropy.tolist(),
                  conditional_effective_endpoints=np.exp(entropy).tolist(),
-                 flags_used_to_filter_model_or_metrics=False)
-    return probability, energy, bandwidth, audit
+                 )
+    return probability, energy, bandwidth, diagnostics

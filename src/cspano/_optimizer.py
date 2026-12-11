@@ -1,4 +1,4 @@
-"""Monotone two-start optimization with the final-model stopping rule."""
+"""Monotone two-start optimization with the relative-objective stopping rule."""
 
 import time
 import copy
@@ -18,7 +18,7 @@ class Optimizer(Objective):
         for interval in intervals:
             fit = interval._fit
             paths = copy.copy(fit.paths)
-            paths.audit = dict(fit.paths.audit)
+            paths.diagnostics = dict(fit.paths.diagnostics)
 
             def tensor(value):
                 return torch.as_tensor(value, dtype=torch.float64, device=device)
@@ -31,7 +31,7 @@ class Optimizer(Objective):
                 from scipy.spatial.distance import cdist
 
                 density = np.empty(len(fit.target))
-                width = paths.audit["endpoint_bandwidth"]
+                width = paths.diagnostics["endpoint_bandwidth"]
                 for start in range(0, len(density), 512):
                     stop = min(start + 512, len(density))
                     distance = cdist(fit.target[start:stop], fit.target, "sqeuclidean")
@@ -109,7 +109,7 @@ class Optimizer(Objective):
                 first=tangents[0],
                 last=tangents[1],
                 smoothing=smoother,
-                growth_transform=transform,
+                adjustment_transform=transform,
                 export_basis=basis,
                 export_paths=paths,
             )
@@ -218,7 +218,7 @@ class Optimizer(Objective):
             iterations=iteration,
             stop=stop,
             final50_relative_drop=final50,
-            final50_gate_pass=final50 is not None and final50 <= 1e-4,
+            converged_last_50=final50 is not None and final50 <= 1e-4,
             gradient_fallbacks=fallback_count,
             seconds=time.monotonic() - started,
             history=history,

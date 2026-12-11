@@ -52,7 +52,7 @@ class PathLibrary:
     segment_end_fraction: np.ndarray
     graph: sparse.csr_matrix
     spatial_scale: float
-    audit: dict
+    diagnostics: dict
 
     def state(self, fraction, delta_time):
         if not np.isfinite(fraction) or not 0 <= fraction <= 1:

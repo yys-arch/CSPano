@@ -7,8 +7,11 @@ from ._core._guide import GuideConfig
 from ._core._support import SupportConfig
 from .fit import fit, refit
 from .model import Model
-from .ancestry import AncestryTrace
-from .plotting import plot_ancestry_composition, plot_ancestry_embedding
+from .origins import OriginTrace
+from .plotting import (
+    plot_origin_composition, plot_origin_embedding,
+    plot_transition_matrix, plot_mass_adjustment, plot_fate_embedding, plot_expression,
+)
 from .anndata import prepare_anndata, fit_anndata, fit_h5ad
 
 __all__ = [
@@ -17,9 +20,13 @@ __all__ = [
     "GuideConfig",
     "SupportConfig",
     "Model",
-    "AncestryTrace",
-    "plot_ancestry_composition",
-    "plot_ancestry_embedding",
+    "OriginTrace",
+    "plot_origin_composition",
+    "plot_origin_embedding",
+    "plot_transition_matrix",
+    "plot_mass_adjustment",
+    "plot_fate_embedding",
+    "plot_expression",
     "fit",
     "refit",
     "prepare_anndata",

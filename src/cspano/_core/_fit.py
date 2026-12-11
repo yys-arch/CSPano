@@ -1,4 +1,4 @@
-"""Snapshots, interval results and numerical helpers for population fitting."""
+"""Snapshots, interval results and numerical helpers for distribution fitting."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -21,8 +21,6 @@ class JointConfig:
     boundary_penalty: float = .02
     max_iterations: int = 400
     learning_rate: float = .15
-    convergence_tolerance: float = 1e-9
-    max_backtracks: int = 14
     direction_features: int = 8
     feature_seed: int = 20261012
 
@@ -30,11 +28,11 @@ class JointConfig:
         for name in ["n_g_basis", "direction_features"]:
             if not isinstance(getattr(self, name), int) or getattr(self, name) < 1:
                 raise ValueError(f"{name} must be a positive integer")
-        for name in ["max_iterations", "max_backtracks"]:
+        for name in ["max_iterations"]:
             if not isinstance(getattr(self, name), int) or getattr(self, name) < 0:
                 raise ValueError(f"{name} must be a nonnegative integer")
         for name in ["kernel_penalty", "g_magnitude_penalty", "g_smoothness_penalty",
-                     "local_direction_penalty", "boundary_penalty", "convergence_tolerance"]:
+                     "local_direction_penalty", "boundary_penalty"]:
             if not np.isfinite(getattr(self, name)) or getattr(self, name) < 0:
                 raise ValueError(f"{name} must be finite/nonnegative")
         if (not np.isfinite(self.learning_rate) or self.learning_rate <= 0
@@ -58,7 +56,7 @@ class PathIntervalFit:
     paths: PathLibrary
 
     def __getattr__(self, key):
-        return getattr(self.endpoint_fit, key)
+        return getattr(object.__getattribute__(self, "endpoint_fit"), key)
 
     def path_state(self, fraction):
         position, velocity = self.paths.state(fraction, self.delta_time)
@@ -110,8 +108,9 @@ def _canonical_snapshots(snapshots):
             raise ValueError('All snapshots must use the same molecular coordinates')
         ids = (np.array([f'{k}:{j}' for j in range(len(x))]) if item.cell_id is None
                else np.asarray(item.cell_id, dtype=str).copy())
-        if ids.shape != (len(x),) or len(np.unique(ids)) != len(x):
-            raise ValueError('Unique cell IDs must match each snapshot')
+        if (ids.shape != (len(x),) or len(np.unique(ids)) != len(x)
+                or np.any(np.char.strip(ids) == "")):
+            raise ValueError("Unique nonempty cell IDs must match each snapshot")
         canonical.append(Snapshot(x, v, normalize_weights(item.weight, len(x)).copy(),
                                   c, float(item.time), ids))
     if np.any(np.diff([s.time for s in canonical]) <= 0):
@@ -125,7 +124,7 @@ def _smoothing(points):
     return sparse.diags(1 / np.asarray(matrix.sum(axis=1)).ravel()) @ matrix
 
 
-def population_fields(fit, query, fraction, *, bandwidth, chunk=32):
+def distribution_fields(fit, query, fraction, *, bandwidth, chunk=32):
     query = np.asarray(query, dtype=float)
     if (query.ndim != 2 or query.shape[1] != fit.source.shape[1] or not np.isfinite(query).all()
             or not np.isfinite(bandwidth) or bandwidth <= 0 or not isinstance(chunk, int) or chunk < 1):

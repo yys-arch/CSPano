@@ -65,7 +65,7 @@ def demo(output, format="snapshots"):
         velocity_units="coordinate_units_per_time_unit",
         stages=stages,
     )
-    (output / "INPUT.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (output / "INPUT.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(output / "INPUT.json")
 
 
@@ -131,8 +131,8 @@ def anndata_options(args):
     return {name: getattr(args, name) for name in names}
 
 
-def run_ancestry(args, model):
-    """Export the ancestry weights and, when available, their composition."""
+def run_origins(args, model):
+    """Export the origin weights and, when available, their composition."""
     import shutil
 
     labels = None
@@ -161,17 +161,17 @@ def run_ancestry(args, model):
         endpoints = terminal.index[terminal.astype("string").eq(args.target_label).fillna(False)]
         if len(endpoints) == 0:
             raise ValueError(f"No cells labeled {args.target_label!r} in stage {interval.target_stage!r}")
-    trace = model.trace_ancestry(endpoints, end_stage=args.end_stage)
+    trace = model.trace_origins(endpoints, end_stage=args.end_stage)
     cells = trace.cells
     shares = None if labels is None else trace.composition(labels)
     summary = dict(end_stage=trace.end_stage, endpoint_mass=trace.endpoint_mass,
                    endpoint_cells=len(endpoints), output=str(args.output))
     args.output.mkdir(parents=True)
     try:
-        cells.to_csv(args.output / "ancestry_cells.tsv", sep="\t", index=False)
+        cells.to_csv(args.output / "origins_cells.tsv", sep="\t", index=False)
         if shares is not None:
-            shares.to_csv(args.output / "ancestry_composition.tsv", sep="\t", index=False)
-        (args.output / "ancestry_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+            shares.to_csv(args.output / "origins_composition.tsv", sep="\t", index=False)
+        (args.output / "origins_summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     except BaseException:
         shutil.rmtree(args.output)
         raise
@@ -196,13 +196,13 @@ def main(argv=None):
         "inspect", help="Load, validate and summarize a saved model"
     )
     inspect.add_argument("--model", type=Path, required=True)
-    ancestry = commands.add_parser("ancestry", help="Trace an endpoint cohort through a saved model")
-    ancestry.add_argument("--model", type=Path, required=True)
-    ancestry.add_argument("--end-stage", help="Endpoint stage name, default is the final stage")
-    ancestry.add_argument("--output", type=Path, required=True, help="New output directory")
-    ancestry.add_argument("--input", type=Path, help="Annotated h5ad for cohort selection or aggregation")
-    ancestry.add_argument("--cell-type-key", default="cell_type")
-    cohort = ancestry.add_mutually_exclusive_group(required=True)
+    origins = commands.add_parser("origins", help="Trace an endpoint cohort through a saved model")
+    origins.add_argument("--model", type=Path, required=True)
+    origins.add_argument("--end-stage", help="Endpoint stage name, default is the final stage")
+    origins.add_argument("--output", type=Path, required=True, help="New output directory")
+    origins.add_argument("--input", type=Path, help="Annotated h5ad for cohort selection or aggregation")
+    origins.add_argument("--cell-type-key", default="cell_type")
+    cohort = origins.add_mutually_exclusive_group(required=True)
     cohort.add_argument("--endpoint-ids", type=Path, help="Text file with one endpoint cell ID per line")
     cohort.add_argument("--target-label", help="Select endpoint cells with this annotation")
     for command in ["fit", "refit"]:
@@ -218,9 +218,6 @@ def main(argv=None):
             type=int,
             default=None,
             help="Maximum steps per start, default continues until stopping rule",
-        )
-        fit_parser.add_argument(
-            "--smoke", action="store_true", help="Three steps per start"
         )
         if command == "fit":
             add_anndata_options(fit_parser)
@@ -245,8 +242,8 @@ def main(argv=None):
         if args.command == "inspect":
             print(json.dumps(Model.load(args.model).info(), indent=2))
             return 0
-        if args.command == "ancestry":
-            run_ancestry(args, Model.load(args.model))
+        if args.command == "origins":
+            run_origins(args, Model.load(args.model))
             return 0
         import torch
         from .fit import fit, refit
@@ -259,7 +256,7 @@ def main(argv=None):
             raise FileExistsError(args.output)
         options = dict(
             device=args.device,
-            max_iterations=3 if args.smoke else args.max_iterations,
+            max_iterations=args.max_iterations,
             progress=lambda value: print(json.dumps(value), flush=True),
         )
         if args.command == "fit" and args.input.suffix.lower() == ".h5ad":
@@ -291,7 +288,7 @@ def main(argv=None):
                 dict(
                     output=str(args.output),
                     selected_start=model.fit_metadata["selected_start"],
-                    final50_gate_pass=model.fit_metadata["final50_gate_pass"],
+                    converged_last_50=model.fit_metadata["converged_last_50"],
                 ),
                 indent=2,
             )
@@ -304,6 +301,7 @@ def main(argv=None):
         FloatingPointError,
         ImportError,
         RuntimeError,
+        AssertionError,
     ) as error:
         print(f"cspano: {error}", file=sys.stderr)
         return 1

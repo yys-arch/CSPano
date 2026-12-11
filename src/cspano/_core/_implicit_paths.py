@@ -35,11 +35,11 @@ class ImplicitGuidedPaths(CompactGuidedPaths):
             raise TypeError('Expected guided paths backed by a forecast')
         result = cls.__new__(cls)
         result.__dict__ = library.__dict__.copy()
-        result.audit = library.audit.copy()
+        result.diagnostics = library.diagnostics.copy()
         result.first_tangent = EndpointTangents(result, False)
         result.last_tangent = EndpointTangents(result, True)
         result.materialization_budget_bytes = 256_000_000
-        result.audit['geometry_storage'] = 'implicit_endpoint_tangents'
+        result.diagnostics['geometry_storage'] = 'implicit_endpoint_tangents'
         return result
 
     def iter_state_blocks(self, fraction, delta_time, *, block_size=None):

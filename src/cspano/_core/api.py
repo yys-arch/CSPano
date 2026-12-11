@@ -1,4 +1,4 @@
-"""Fitted intervals, population validation and downstream readouts."""
+"""Fitted intervals, distribution validation and downstream readouts."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -6,10 +6,10 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from ._fit import JointConfig, PathIntervalFit, population_fields
+from ._fit import JointConfig, PathIntervalFit, distribution_fields
 from ._paths import PathConfig
 from ._lineage import IntervalOperator, chain_readout
-from ._chain import forward_population
+from ._chain import forward_distribution
 
 @dataclass(frozen=True)
 class StageInterval:
@@ -28,8 +28,13 @@ class StageInterval:
 
     @property
     def M(self):
-        """Centered target-state relative maintenance on the log scale."""
+        """Centered target-state relative mass adjustment on the log scale."""
         return self.delta_g
+
+    @property
+    def C(self):
+        """Normalized descendant mass connecting source and target cells."""
+        return self.coupling
 
     @property
     def kernel(self):
@@ -52,16 +57,16 @@ class StageInterval:
         return self._fit.prediction
 
     @property
-    def audit(self):
-        return self._fit.audit
+    def diagnostics(self):
+        return self._fit.diagnostics
 
-    def bridge(self, fraction):
-        """The complete weighted local-route mixture, not endpoint chords."""
+    def state_distribution(self, fraction):
+        """Return reconstructed molecular coordinates and normalized weights at an interval fraction."""
         return self._fit.bridge(fraction)
 
     def fields_at(self, query, *, fraction, bandwidth):
         """Density, local mixture velocity and effective centered reaction."""
-        return population_fields(self._fit, query, fraction, bandwidth=bandwidth)
+        return distribution_fields(self._fit, query, fraction, bandwidth=bandwidth)
 
     def g_rate_at(self, query, *, fraction, bandwidth):
         return self.fields_at(query, fraction=fraction, bandwidth=bandwidth)["relative_reaction"]
@@ -72,7 +77,7 @@ class StageInterval:
 
 
 @dataclass
-class PopulationModel:
+class StateDynamicsModel:
     intervals: list[StageInterval]
     trace: list[dict]
     joint_config: JointConfig
@@ -86,6 +91,9 @@ class PopulationModel:
             if interval.target_time <= interval.source_time:
                 raise ValueError("Nonpositive interval duration")
             np.testing.assert_allclose(f.delta_time, interval.target_time-interval.source_time, atol=1e-12)
+            if (not np.isfinite(f.kernel.data).all() or np.any(f.kernel.data < 0)
+                    or not np.isfinite(f.source_weight).all()):
+                raise ValueError("Invalid transition allocation or source mass")
             np.testing.assert_allclose(np.asarray(f.kernel.sum(axis=1)).ravel(), 1, atol=1e-10)
             np.testing.assert_allclose(np.asarray(f.coupling.sum(axis=0)).ravel(), f.prediction, atol=1e-10)
             if (not np.isfinite(f.delta_g).all() or not np.isfinite(f.coupling.data).all()
@@ -96,6 +104,13 @@ class PopulationModel:
             for fraction, ids, expected in [(0, f.paths.row, f.source_weight), (1, f.paths.col, f.prediction)]:
                 mass = self._endpoint_mass(f, fraction)
                 np.testing.assert_allclose(np.bincount(ids, weights=mass, minlength=len(expected)), expected, atol=1e-10)
+            from scipy import sparse
+            expected_coupling = sparse.csr_matrix(
+                (mass, (f.paths.row, f.paths.col)), shape=f.kernel.shape
+            )
+            difference = (f.coupling - expected_coupling).tocoo()
+            if difference.nnz and np.max(np.abs(difference.data)) > 1e-10:
+                raise ValueError("Coupling does not match the fitted transition and mass adjustment terms")
             interval.operator()
         for left, right in zip(self.intervals[:-1], self.intervals[1:]):
             if (left.target_stage != right.source_stage or left.target_time != right.source_time
@@ -120,14 +135,14 @@ class PopulationModel:
                 raise ValueError('Nonfinite implicit path tangent')
         return weight
 
-    def forward_population(self, initial_weight=None):
-        return forward_population([i.operator() for i in self.intervals], initial_weight)
+    def forward_distribution(self, initial_weight=None):
+        return forward_distribution([i.operator() for i in self.intervals], initial_weight)
 
-    def map_terminal_anchors(self, labels):
-        """Post-fit endpoint mapping; labels 1/0/-1 mean success/failure/unknown."""
+    def _map_terminal_labels(self, labels):
+        """Post-fit endpoint mapping; labels 1/0/-1 mean selected/alternative/unknown."""
         return chain_readout([i.operator() for i in self.intervals], labels, mode="relative_descendants")
 
-    def stage_network(self, labels):
+    def _aggregate_transitions(self, labels):
         """Aggregate after fitting; all nonzero edges retained, no pruning."""
         if len(labels) != len(self.intervals)+1:
             raise ValueError("One annotation vector per observed snapshot required")
@@ -142,13 +157,13 @@ class PopulationModel:
             r, c = edges.row, edges.col
             route = np.asarray(f.kernel[r, c]).ravel()*f.source_weight[r]
             table = pd.DataFrame(dict(source_label=labels[k][r], target_label=labels[k+1][c],
-                population_mass=edges.data, routing_mass=route))
-            grouped = table.groupby(["source_label", "target_label"], sort=True)[["population_mass", "routing_mass"]].sum().reset_index()
-            total = grouped.groupby("source_label").population_mass.transform("sum")
-            grouped["fraction_of_source_output"] = grouped.population_mass / total
+                coupled_mass=edges.data, allocated_mass=route))
+            grouped = table.groupby(["source_label", "target_label"], sort=True)[["coupled_mass", "allocated_mass"]].sum().reset_index()
+            total = grouped.groupby("source_label").coupled_mass.transform("sum")
+            grouped["descendant_fraction"] = grouped.coupled_mass / total
             occupancy = {name: float(f.source_weight[labels[k] == name].sum()) for name in np.unique(labels[k])}
-            grouped["source_population_mass"] = grouped.source_label.map(occupancy)
-            grouped["routing_fraction"] = grouped.routing_mass / grouped.source_population_mass
+            grouped["source_mass"] = grouped.source_label.map(occupancy)
+            grouped["transition_probability"] = grouped.allocated_mass / grouped.source_mass
             grouped["source_stage"], grouped["target_stage"] = interval.source_stage, interval.target_stage
             grouped["source_time"], grouped["target_time"] = interval.source_time, interval.target_time
             rows.append(grouped)
@@ -158,13 +173,13 @@ class PopulationModel:
     def support_report(self):
         rows = []
         for k, interval in enumerate(self.intervals):
-            values = interval.audit.get('forecast_support', {})
+            values = interval.diagnostics.get('forecast_support', {})
             ids = interval.source_ids
             fallback = values.get('target_mass_only_prior', [None] * len(ids))
             distance = values.get('nearest_target_distance', [np.nan] * len(ids))
             retained = values.get('retained_full_prior_mass', [np.nan] * len(ids))
             entropy = values.get('conditional_prior_entropy', [np.nan] * len(ids))
-            outdegree = interval.audit.get('source_outdegree', [None] * len(ids))
+            outdegree = interval.diagnostics.get('source_outdegree', [None] * len(ids))
             for j, cell_id in enumerate(ids):
                 rows.append(dict(interval=k, source_stage=interval.source_stage,
                                  source_id=str(cell_id), target_mass_only_prior=fallback[j],
@@ -173,17 +188,17 @@ class PopulationModel:
                                  discarded_full_prior_mass=1-retained[j],
                                  conditional_prior_entropy=entropy[j],
                                  candidate_outdegree=outdegree[j],
-                                 endpoint_support_mode=interval.audit.get('endpoint_support_mode', 'dense'),
+                                 endpoint_support_mode=interval.diagnostics.get('endpoint_support_mode', 'dense'),
                                  support_diagnostic_available=bool(values)))
         return pd.DataFrame(rows)
 
     def target_support_report(self):
         rows = []
         for k, interval in enumerate(self.intervals):
-            degrees = interval.audit.get('target_indegree', [None] * len(interval.target_ids))
+            degrees = interval.diagnostics.get('target_indegree', [None] * len(interval.target_ids))
             for j, cell_id in enumerate(interval.target_ids):
                 rows.append(dict(interval=k, target_stage=interval.target_stage,
                                  target_id=str(cell_id), candidate_indegree=degrees[j],
                                  prediction_mass=float(interval.prediction[j]),
-                                 coverage_is_not_lineage_evidence=True))
+                                 ))
         return pd.DataFrame(rows)

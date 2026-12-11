@@ -1,17 +1,19 @@
+# Python and build output
 __pycache__/
 *.py[cod]
 .venv/
+venv/
 *.egg-info/
 build/
 dist/
 .pytest_cache/
-runs/
-.DS_Store
+.ruff_cache/
+.coverage
+htmlcov/
 
-# Local fitted artifacts and research workspaces
-/Models/
-/Figures/
-/Experiments/
-/Manuscript/
-/Releases/
-/archive/
+# Local runs and editor files
+runs/
+.ipynb_checkpoints/
+.DS_Store
+.vscode/
+.idea/

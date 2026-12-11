@@ -1,4 +1,4 @@
-"""The CSPano population recurrence and fitting objective."""
+"""The CSPano distribution recurrence and fitting objective."""
 
 import torch
 
@@ -20,7 +20,7 @@ def scatter(values, index, features, n):
 
 class Objective:
     def objective(self):
-        """Propagate population mass and evaluate the loss across all intervals."""
+        """Propagate probability mass and evaluate the loss across all intervals."""
         terms = []
         outputs = []
         source = self.states[0]["initial_p"]
@@ -36,9 +36,9 @@ class Objective:
                 0, col, source[row] * kernel
             )
 
-            # Center the target log-maintenance term M under the transported mass.
-            raw_growth = state["basis"] @ state["theta"]
-            g = raw_growth - torch.dot(transported, raw_growth)
+            # Center the target log-mass adjustment term M under the transported mass.
+            raw_adjustment = state["basis"] @ state["theta"]
+            g = raw_adjustment - torch.dot(transported, raw_adjustment)
 
             # C_ij is proportional to p_i T_ij exp(M_j), normalized over the interval.
             log_mass = torch.log(source[row]) + log_kernel + g[col]
@@ -70,7 +70,7 @@ class Objective:
             direction = torch.sum(
                 source[row] * 0.5 * (kernel + descendant) * state["local_cost"]
             )
-            # Match the predicted target population to the observed weights q.
+            # Match the predicted target distribution to the observed weights q.
             observation_kl = torch.sum(
                 observed_target
                 * (torch.log(observed_target) - torch.log(predicted_target.clamp_min(1e-300)))

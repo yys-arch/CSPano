@@ -39,7 +39,7 @@ def build_guided_paths(a, b, forecast, guide, clock, *, prior_log_cost_scale=4.,
                        max_geometry_bytes=2_000_000_000):
     support_config = support_config or SupportConfig()
     support_config.validate()
-    row, col, support_audit = (mass_controlled_pairs(forecast[:, -1], b, guide.config,
+    row, col, support_diagnostics = (mass_controlled_pairs(forecast[:, -1], b, guide.config,
                             support_config, max_candidate_paths)
                             if support_config.mode == 'mass_controlled' else
                             endpoint_pairs(forecast[:, -1], b.position, support_config))
@@ -62,7 +62,7 @@ def build_guided_paths(a, b, forecast, guide, clock, *, prior_log_cost_scale=4.,
         + innovation*np.exp(-guide.config.initial_innovation_decay))
     target_shared = guide.predict(b.position, b.time)
     target_end_velocity = clock*(target_shared + b.confidence[:, None]*(b.velocity-target_shared))
-    probability, energy, bandwidth, forecast_audit = supported_prior(
+    probability, energy, bandwidth, forecast_diagnostics = supported_prior(
         forecast[:, -1], b, row, col, guide.config, support_config)
     source_evidence = a.confidence * (np.linalg.norm(a.velocity, axis=1) > 1e-10)
     target_evidence = b.confidence * (np.linalg.norm(b.velocity, axis=1) > 1e-10)
@@ -90,24 +90,24 @@ def build_guided_paths(a, b, forecast, guide, clock, *, prior_log_cost_scale=4.,
         del nodes, displacement
     # Reference logits become exactly -energy + log(target_weight).
     route_cost = np.expm1(energy/prior_log_cost_scale)
-    audit = dict(path_geometry='time-evolved molecular drift plus C2 conditional endpoint correction',
+    diagnostics = dict(path_geometry='time-evolved molecular drift plus C2 conditional endpoint correction',
         timing='uniform real-time integration fractions, not constant arc length',
-        learned_path_geometry=True, guide_fixed_during_population_fit=True,
+        learned_path_geometry=True, guide_fixed_during_distribution_fit=True,
         n_candidate_paths=len(row), n_segments=len(row)*steps,
         no_duplicate_endpoint_pairs=True, intermediate_points_are_predicted_not_observed=True,
         selected_clock=float(clock),
         endpoint_bandwidth=float(bandwidth), guide_config=asdict(guide.config),
         labels_used_for_path_generation=False, log_prior_cap=guide.config.log_prior_cap,
-        forecast_support=forecast_audit,
+        forecast_support=forecast_diagnostics,
         estimated_stored_geometry_bytes=int(stored_bytes),
         estimated_construction_peak_bytes=int(peak_bytes),
         geometry_budget_does_not_include_optimizer_or_guide=True,
-        **support_audit)
+        **support_diagnostics)
     graph = sparse.csr_matrix((len(a.position)+len(b.position),)*2)
     empty = np.empty((0, dimension))
     library = CompactGuidedPaths(a.position, b.position, row, col, route_length, route_cost,
         local_cost, empty, empty, np.empty(0, int), empty, empty,
-        np.empty(0), np.empty(0), graph, bandwidth, audit)
+        np.empty(0), np.empty(0), graph, bandwidth, diagnostics)
     library.attach_forecast(forecast, forecast_end_velocity, target_end_velocity, dt,
                             support_config.geometry_block_size)
     library = ImplicitGuidedPaths.from_compact(library)
