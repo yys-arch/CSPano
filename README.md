@@ -1,8 +1,8 @@
 # CSPano
 
-**Panoramic profiling of cell state dynamics**
+**CSPano provides panoramic profiling of cell state dynamics**
 
-[User guide](docs/guide.md) · [API reference](docs/api.md) · [Examples](examples/README.md) · [Paper simulation](benchmarks/simulation/README.md)
+[User guide](docs/guide.md) · [API reference](docs/api.md) · [Examples](examples/README.md)
 
 ## Overview
 
@@ -10,7 +10,17 @@ Understanding how cells change over time is fundamental to elucidating biologica
 
 CSPano (Cell State Panorama) is a Python package for inferring cell state dynamics from time-resolved single-cell transcriptomic data. By integrating gene expression profiles, RNA velocity and experimental sampling times, CSPano characterizes the dynamic behaviors of different cell states between successive observation times and examines how these behaviors change throughout a biological process.
 
-CSPano enables researchers to identify when particular cell state transitions are favored, infer cellular fates, trace the potential cellular origins of emerging cell states, and reconstruct the molecular changes accompanying cell state transitions. These analyses provide a basis for identifying candidate cell states, molecular features and time windows for mechanistic studies and experimental interventions.
+CSPano enables researchers to identify when particular cell state transitions are favored, infer cellular fates, trace the potential cellular origins of emerging cell states, and reconstruct the molecular changes accompanying cell state transitions.
+
+## Overview figure
+
+<p align="center">
+  <img src="docs/fig_overview.png" alt="Overview of CSPano" width="1000"/>
+</p>
+
+<p align="center">
+  <em>Overview of CSPano. CSPano characterizes cell state changes across biological stages, models cell state maintenance and transition behaviors, and supports downstream analyses including developmental differentiation, cellular origin tracing and perturbation response characterization.</em>
+</p>
 
 ## Key features
 
