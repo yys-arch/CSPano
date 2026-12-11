@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+runs/
+.DS_Store
+
+# Local fitted artifacts and research workspaces
+/Models/
+/Figures/
+/Experiments/
+/Manuscript/
+/Releases/
+/archive/
