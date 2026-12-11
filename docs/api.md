@@ -6,9 +6,9 @@ A fitted CSPano `Model` contains one entry in `model.intervals` for each pair of
 
 | Attribute | Shape | Meaning |
 | --- | --- | --- |
-| `T` | Sources 脳 targets | Fitted transition allocation matrix, normalized over destinations for each source |
+| `T` | Sources &times; targets | Fitted transition allocation matrix, normalized over destinations for each source |
 | `M` | Targets | Relative state maintenance effects on the log scale, centered under the population allocated by $T$ |
-| `coupling` | Sources 脳 targets | Descendant mass $C$, with total mass one |
+| `coupling` | Sources &times; targets | Descendant mass $C$, with total mass one |
 | `source_weight` | Sources | Normalized population $p$ entering the interval |
 | `prediction` | Targets | Predicted population at the next observation time |
 | `source_time`, `target_time` | Scalars | Experimental time bounds of the interval |
