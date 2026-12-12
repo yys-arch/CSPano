@@ -62,7 +62,7 @@ cp.plot_transition_matrix(dynamics["transitions"],
 
 ## Reproducibility
 
-The four-gene simulation code, input data and numerical source tables are included in [`simulation/`](simulation/). Install CSPano 1.0 from this repository and follow the instructions in [`simulation/README.md`](simulation/README.md). The simulation directory covers the manuscript simulation, not all analyses in the manuscript.
+The four-gene simulation code, input data and numerical source tables are included in [`simulation/`](simulation/). Install CSPano 1.0 from this repository and follow the instructions in [`simulation/README.md`](simulation/README.md). The simulation directory covers the manuscript simulation.
 
 ## Citation
 
