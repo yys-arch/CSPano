@@ -106,27 +106,31 @@ def _molecular_coordinates(adata, expression_layer, velocity_layer, n_pcs, n_kin
         n_kinetic, int(gene_mask.sum()), adata.n_obs, adata.n_vars - count
     )
     loading = expression_basis
-    if kinetic_count:
-        _, _, right = randomized_svd(
+    energy = np.sum(measured * measured, axis=1)
+    # Do not extend the basis when no cell has velocity above the confidence floor.
+    if kinetic_count and np.any(energy > 1e-20):
+        _, singular, right = randomized_svd(
             measured, n_components=kinetic_count, n_iter=3, random_state=20261020
         )
-        embedded = np.zeros((adata.n_vars, kinetic_count))
-        embedded[gene_mask] = right.T
-        residual = (
-            embedded
-            - expression_basis
-            @ np.linalg.lstsq(expression_basis, embedded, rcond=None)[0]
-        )
-        extra, triangular = np.linalg.qr(residual, mode="reduced")
-        if np.linalg.matrix_rank(triangular) < kinetic_count:
-            left, singular, _ = np.linalg.svd(residual, full_matrices=False)
-            rank = int(np.count_nonzero(singular > 1e-10))
-            extra = left[:, :rank]
-        loading = np.column_stack([expression_basis, extra])
+        tolerance = singular[0] * max(measured.shape) * np.finfo(singular.dtype).eps
+        right = right[singular > tolerance]
+        if len(right):
+            embedded = np.zeros((adata.n_vars, len(right)))
+            embedded[gene_mask] = right.T
+            residual = (
+                embedded
+                - expression_basis
+                @ np.linalg.lstsq(expression_basis, embedded, rcond=None)[0]
+            )
+            extra, triangular = np.linalg.qr(residual, mode="reduced")
+            singular_residual = np.linalg.svd(triangular, compute_uv=False)
+            if np.any(singular_residual <= 1e-10):
+                left, singular_residual, _ = np.linalg.svd(residual, full_matrices=False)
+                extra = left[:, singular_residual > 1e-10]
+            loading = np.column_stack([expression_basis, extra])
     observed = loading[gene_mask]
     latent = np.linalg.lstsq(observed, (measured / 1.1).T, rcond=None)[0].T
     reconstruction = latent @ observed.T
-    energy = np.sum(measured * measured, axis=1)
     error = np.sum((measured - reconstruction) ** 2, axis=1)
     confidence = np.where(
         energy > 1e-20, np.clip(1 - error / np.maximum(energy, 1e-20), 0, 1), 0

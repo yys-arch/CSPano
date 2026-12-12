@@ -37,7 +37,7 @@ def conditional_bridge_nodes(source, target, forecast, forecast_end_velocity,
 def build_guided_paths(a, b, forecast, guide, clock, *, prior_log_cost_scale=4.,
                        support_config=None, max_candidate_paths=250_000,
                        max_geometry_bytes=2_000_000_000):
-    support_config = support_config or SupportConfig()
+    support_config = support_config or SupportConfig(mode="dense", reverse_neighbors=4)
     support_config.validate()
     row, col, support_diagnostics = (mass_controlled_pairs(forecast[:, -1], b, guide.config,
                             support_config, max_candidate_paths)

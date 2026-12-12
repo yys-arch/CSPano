@@ -60,6 +60,10 @@ cp.plot_transition_matrix(dynamics["transitions"],
 - [Tracing cellular origins](docs/tutorials/cellular_origins.md)
 - [Reconstructing molecular changes](docs/tutorials/molecular_dynamics.md)
 
+## Reproducibility
+
+The four-gene simulation code, input data and numerical source tables are included in [`simulation/`](simulation/). Install CSPano 1.0 from this repository and follow the instructions in [`simulation/README.md`](simulation/README.md). The simulation directory covers the manuscript simulation, not all analyses in the manuscript.
+
 ## Citation
 
 If you use CSPano in your research, please cite *CSPano provides panoramic profiling of cell state dynamics*.

@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+import pandas as pd
 from scipy import sparse
 
 from ._numerics import IntervalFit, graph_edges, normalize_weights
@@ -106,8 +107,13 @@ def _canonical_snapshots(snapshots):
             dimension = x.shape[1]
         if x.shape[1] != dimension:
             raise ValueError('All snapshots must use the same molecular coordinates')
-        ids = (np.array([f'{k}:{j}' for j in range(len(x))]) if item.cell_id is None
-               else np.asarray(item.cell_id, dtype=str).copy())
+        if item.cell_id is None:
+            ids = np.array([f'{k}:{j}' for j in range(len(x))])
+        else:
+            raw_ids = np.asarray(item.cell_id, dtype=object)
+            if raw_ids.shape != (len(x),) or pd.isna(raw_ids).any():
+                raise ValueError("Unique nonempty cell IDs without missing values must match each snapshot")
+            ids = raw_ids.astype(str)
         if (ids.shape != (len(x),) or len(np.unique(ids)) != len(x)
                 or np.any(np.char.strip(ids) == "")):
             raise ValueError("Unique nonempty cell IDs must match each snapshot")

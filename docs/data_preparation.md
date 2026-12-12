@@ -22,7 +22,7 @@ model = cp.fit(adata, time_key="day", input_mode="layers",
                expression_layer="Ms", velocity_layer="velocity")
 ```
 
-The expression layer must contain finite, nonnegative **linear-scale** expression. Use `expression_layer="X"` if it is stored in `adata.X`. Velocity must correspond to the same cells and genes. If `adata.var["velocity_genes"]` exists, it identifies the genes used to project velocity; otherwise genes with finite velocity are used. CSPano constructs shared coordinates from log1p expression and additional velocity-derived directions. The expression coordinate map is retained for gene-expression reconstruction.
+The expression layer must contain finite, nonnegative **linear-scale** expression. Use `expression_layer="X"` if it is stored in `adata.X`. Velocity must correspond to the same cells and genes. If `adata.var["velocity_genes"]` exists, it identifies the genes used to project velocity; otherwise genes with finite velocity are used. CSPano constructs shared coordinates from log1p expression and additional velocity-derived directions with nonzero numerical rank after projection outside the expression basis. If all measured velocities are below the existing velocity-confidence floor, no additional velocity directions are added. The expression coordinate map is retained for gene-expression reconstruction.
 
 ## Precomputed molecular coordinates and velocities
 

@@ -1,0 +1,101 @@
+source_stage	target_stage	source	target	source_available	true_K	CSPano_K	truth_displayed	CSPano_displayed
+S0	S1	P	P	True	0.9992000000000001	0.9990110402465922	True	True
+S0	S1	P	I	True	0.0	0.0	False	False
+S0	S1	P	A	True	0.0008	0.0009889597534079705	False	False
+S0	S1	P	B	True	0.0	0.0	False	False
+S0	S1	P	C	True	0.0	0.0	False	False
+S0	S1	I	P	False			False	False
+S0	S1	I	I	False			False	False
+S0	S1	I	A	False			False	False
+S0	S1	I	B	False			False	False
+S0	S1	I	C	False			False	False
+S0	S1	A	P	False			False	False
+S0	S1	A	I	False			False	False
+S0	S1	A	A	False			False	False
+S0	S1	A	B	False			False	False
+S0	S1	A	C	False			False	False
+S0	S1	B	P	False			False	False
+S0	S1	B	I	False			False	False
+S0	S1	B	A	False			False	False
+S0	S1	B	B	False			False	False
+S0	S1	B	C	False			False	False
+S0	S1	C	P	False			False	False
+S0	S1	C	I	False			False	False
+S0	S1	C	A	False			False	False
+S0	S1	C	B	False			False	False
+S0	S1	C	C	False			False	False
+S1	S2	P	P	True	0.35168134507606075	0.35213994511741326	True	True
+S1	S2	P	I	True	0.26220976781425137	0.25852577375963676	True	True
+S1	S2	P	A	True	0.38610888710968766	0.38933428112295004	True	True
+S1	S2	P	B	True	0.0	0.0	False	False
+S1	S2	P	C	True	0.0	0.0	False	False
+S1	S2	I	P	False			False	False
+S1	S2	I	I	False			False	False
+S1	S2	I	A	False			False	False
+S1	S2	I	B	False			False	False
+S1	S2	I	C	False			False	False
+S1	S2	A	P	True	0.0	0.0003225348891688608	False	False
+S1	S2	A	I	True	0.0	0.0	False	False
+S1	S2	A	A	True	1.0	0.999677465110831	True	True
+S1	S2	A	B	True	0.0	0.0	False	False
+S1	S2	A	C	True	0.0	0.0	False	False
+S1	S2	B	P	False			False	False
+S1	S2	B	I	False			False	False
+S1	S2	B	A	False			False	False
+S1	S2	B	B	False			False	False
+S1	S2	B	C	False			False	False
+S1	S2	C	P	False			False	False
+S1	S2	C	I	False			False	False
+S1	S2	C	A	False			False	False
+S1	S2	C	B	False			False	False
+S1	S2	C	C	False			False	False
+S2	S3	P	P	True	0.0005691519635742744	0.0007718529181429678	False	False
+S2	S3	P	I	True	0.4994877632327831	0.5088004038274206	True	True
+S2	S3	P	A	True	0.42743312464428	0.4223330835977415	True	True
+S2	S3	P	B	True	0.0373363688104724	0.03403036160856226	False	False
+S2	S3	P	C	True	0.03517359134889016	0.03406429804813259	False	False
+S2	S3	I	P	True	0.0	0.0	False	False
+S2	S3	I	I	True	0.7682442748091606	0.8469310305561566	True	True
+S2	S3	I	A	True	0.0	4.0057842839326344e-07	False	False
+S2	S3	I	B	True	0.11557251908396947	0.07657908519954078	True	True
+S2	S3	I	C	True	0.11618320610687023	0.07648948366587417	True	True
+S2	S3	A	P	True	0.0	1.508363202985936e-06	False	False
+S2	S3	A	I	True	0.0	9.200564196076379e-11	False	False
+S2	S3	A	A	True	1.0000000000000002	0.9999984915447265	True	True
+S2	S3	A	B	True	0.0	3.4328105331086106e-14	False	False
+S2	S3	A	C	True	0.0	3.073111817046598e-14	False	False
+S2	S3	B	P	False			False	False
+S2	S3	B	I	False			False	False
+S2	S3	B	A	False			False	False
+S2	S3	B	B	False			False	False
+S2	S3	B	C	False			False	False
+S2	S3	C	P	False			False	False
+S2	S3	C	I	False			False	False
+S2	S3	C	A	False			False	False
+S2	S3	C	B	False			False	False
+S2	S3	C	C	False			False	False
+S3	S4	P	P	True	0.0	0.0	False	False
+S3	S4	P	I	True	0.0	0.0	False	False
+S3	S4	P	A	True	1.0	1.0	True	True
+S3	S4	P	B	True	0.0	0.0	False	False
+S3	S4	P	C	True	0.0	0.0	False	False
+S3	S4	I	P	True	0.0	0.0	False	False
+S3	S4	I	I	True	0.06475583864118893	0.07277933574168498	True	True
+S3	S4	I	A	True	0.0	2.6911610686620845e-06	False	False
+S3	S4	I	B	True	0.4617834394904459	0.44371157907511943	True	True
+S3	S4	I	C	True	0.47346072186836513	0.4835063940221268	True	True
+S3	S4	A	P	True	0.0	0.0	False	False
+S3	S4	A	I	True	0.0	0.0	False	False
+S3	S4	A	A	True	1.0	1.0	True	True
+S3	S4	A	B	True	0.0	0.0	False	False
+S3	S4	A	C	True	0.0	0.0	False	False
+S3	S4	B	P	True	0.0	0.0	False	False
+S3	S4	B	I	True	0.0	9.108114237483408e-06	False	False
+S3	S4	B	A	True	0.0	9.124021968045269e-13	False	False
+S3	S4	B	B	True	1.0	0.9999908916083613	True	True
+S3	S4	B	C	True	0.0	2.764887440978199e-10	False	False
+S3	S4	C	P	True	0.0	0.0	False	False
+S3	S4	C	I	True	0.0	6.629513181920368e-05	False	False
+S3	S4	C	A	True	0.0	0.00018265103826522344	False	False
+S3	S4	C	B	True	0.0	0.002095285882932123	False	False
+S3	S4	C	C	True	1.0000000000000002	0.9976557679469835	True	True

@@ -62,7 +62,7 @@ Prepares a dataset without fitting. Returns an object containing `snapshots`, `s
 cp.Snapshot(position, velocity, weight, confidence, time, cell_id=None)
 ```
 
-Low-level input at one experimental time. `position` and `velocity` are finite arrays of shape `(n_cells, n_dimensions)` in the same coordinates; `weight` is a positive vector normalized during preparation; `confidence` is a vector in [0, 1]; `time` is numeric; `cell_id` contains unique, nonempty identifiers. If omitted, stage-specific IDs are generated. Use distinct IDs across sampling times for annotation-based analyses.
+Low-level input at one experimental time. `position` and `velocity` are finite arrays of shape `(n_cells, n_dimensions)` in the same coordinates; `weight` is a positive vector normalized during preparation; `confidence` is a vector in [0, 1]; `time` is numeric; `cell_id` contains unique, nonempty identifiers without missing values. If omitted, stage-specific IDs are generated. Use distinct IDs across sampling times for annotation-based analyses.
 
 ### Configuration
 
@@ -84,7 +84,7 @@ Low-level input at one experimental time. `position` and `velocity` are finite a
 
 `cp.GuideConfig()` controls local velocity guidance and the expression-clock calibration. Its parameters are `neighbors=48` (local regression neighbors), `time_weight=0.5` (time coordinate weight), `slope_ridge=0.05` (local slope regularization), `substeps=24` (integration steps), `initial_innovation_decay=2.0` (initial velocity correction decay), `clock_grid=(0.5, 0.75, 1., 1.25, 1.5, 2.)` (candidate velocity scales), `bandwidth_floor=0.05` (minimum endpoint bandwidth), `log_prior_cap=60.0` (log cost cap), `query_block_size=512` and `distance_block_size=512` (computation batch sizes).
 
-`cp.SupportConfig()` controls candidate connections. `mode="dense"` considers all source–target pairs; `"sparse"` uses forward and reverse neighbors (`forward_neighbors=64`, `reverse_neighbors=4`); `"mass_controlled"` selects candidates using `omitted_mass_budget=0.0005`. All modes retain support for each source and target. `distance_block_size=512`, `selection_row_block_size=128` and `geometry_block_size=512` control computation batches. Restricting candidate connections can change results; compare support when changing these settings.
+`cp.SupportConfig()` controls candidate connections and matches the default used by `fit`. The default `mode="mass_controlled"` selects candidates using `omitted_mass_budget=0.0005` and reverse-neighbor coverage (`reverse_neighbors=64`). `mode="dense"` considers all source–target pairs; `"sparse"` uses forward and reverse neighbors (`forward_neighbors=64`, `reverse_neighbors=4` for sparse mode). All modes retain support for each source and target. `distance_block_size=512`, `selection_row_block_size=128` and `geometry_block_size=512` control computation batches. Restricting candidate connections can change results; compare support when changing these settings.
 
 ## Interval outputs
 
@@ -179,7 +179,7 @@ Returns the complete coordinate and weight arrays for one interval at a fraction
 
 ### `Model.decode_expression(positions, *, genes=None, log_scale=False)`
 
-Reconstructs an array of expression values of shape `(n_positions, n_genes)` from fitted coordinates. `genes` is a gene name or ordered sequence of names (default all retained genes). `log_scale=True` returns log1p-scale expression; otherwise applies `expm1`. Requires a stored gene-space coordinate map. Reconstructed values may be negative and are not measured counts.
+Reconstructs an array of expression values of shape `(n_positions, n_genes)` from fitted coordinates using the Moore–Penrose pseudoinverse of the complete loading matrix. `genes` is a gene name or ordered sequence of names (default all retained genes). `log_scale=True` returns log1p-scale expression; otherwise applies `expm1`. Requires a stored gene-space coordinate map. Reconstructed values may be negative and are not measured counts.
 
 ### `Model.mean_expression(times, *, genes=None, log_scale=False, block_size=4096)`
 
@@ -206,11 +206,11 @@ All functions return a Matplotlib `Axes`. `ax` optionally supplies an existing a
 | `cp.Model.load(destination)` | Load a saved CSPano model and check file integrity. |
 | `model.config` | Fitting configuration. |
 | `model.info()` | Summary of time range, fitted cell counts and configuration. |
-| `cp.refit(model, *, config=None, device="cpu", max_iterations=None, progress=None)` | Fit again using stored candidate paths and the original configuration unless overridden. Does not resume optimizer state. Changing `prior_log_cost_scale` requires a new fit. |
+| `cp.refit(model, *, config=None, device="cpu", max_iterations=..., progress=None)` | Fit again using stored candidate paths and the original configuration unless overridden. Omitting `max_iterations` inherits the saved per-start limit; explicitly passing `None` removes it. Does not resume optimizer state. Changing `prior_log_cost_scale` requires a new fit. |
 | `model.validate()` | Check fitted array, coupling and interval consistency. |
 | `model.forward_distribution(initial_weight=None)` | Propagate a normalized initial weight vector in first-stage cell order through the fitted chain. Returns per-stage records with `stage`, `cell_id`, `weight` and `log_relative_total_output`. |
 | `interval.fields_at(query, *, fraction, bandwidth)` | Evaluate Gaussian-smoothed density, mean velocity, centered relative reaction, flux divergence and support at supplied molecular coordinates. |
 | `interval.g_rate_at(query, *, fraction, bandwidth)` | Return the centered relative reaction from `fields_at`. |
 | `model.support_report()`, `model.target_support_report()` | Candidate-connection support diagnostics for source and target cells. |
 
-Run `cspano --help` for command-line fitting, origin tracing and model inspection.
+Run `cspano --help` for command-line fitting, origin tracing and model inspection. `cspano refit` inherits the saved iteration limit; use `--max-iterations` to change it or `--no-iteration-limit` to remove it.

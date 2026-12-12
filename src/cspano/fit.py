@@ -183,9 +183,7 @@ def fit(
         raise ValueError("Provide one unique nonempty stage name per snapshot")
     guide_config = guide_config or GuideConfig()
     _validate_guide(guide_config)
-    support_config = support_config or SupportConfig(
-        mode="mass_controlled", reverse_neighbors=64, omitted_mass_budget=0.0005
-    )
+    support_config = support_config or SupportConfig()
     support_config.validate()
     for value in [max_candidate_paths, max_geometry_bytes]:
         if isinstance(value, bool) or not isinstance(value, int) or value < 1:
@@ -253,17 +251,21 @@ def fit(
     )
 
 
-def refit(model, *, config=None, device="cpu", max_iterations=None, progress=None):
+def refit(model, *, config=None, device="cpu",
+          max_iterations=..., progress=None):
     """Fit again using saved candidate paths and the original fitting configuration.
 
     Pass a FitConfig to change optimization settings. Input preprocessing and
-    path construction are not repeated.
+    path construction are not repeated. The saved per-start iteration limit
+    is inherited unless explicitly overridden; pass None to remove the limit.
     """
     if not isinstance(model, Model):
         model = Model.load(model)
     model.validate()
     if config is None:
         config = FitConfig(**asdict(model.joint_config))
+    if max_iterations is ...:
+        max_iterations = model.fit_metadata.get("max_iterations_per_start")
     if config.prior_log_cost_scale != model.joint_config.prior_log_cost_scale:
         raise ValueError("Changing prior_log_cost_scale requires a new fit from input data")
     corrected = [i.diagnostics.get("prior_variant") == DENSITY_CORRECTED_PROPENSITY_TAG for i in model.intervals]

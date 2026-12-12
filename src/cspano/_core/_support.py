@@ -10,13 +10,17 @@ from ._guide import endpoint_bandwidth
 
 @dataclass(frozen=True)
 class SupportConfig:
-    mode: str = 'dense'
+    mode: str = 'mass_controlled'
     forward_neighbors: int = 64
-    reverse_neighbors: int = 4
+    reverse_neighbors: int | None = None
     distance_block_size: int = 512
     omitted_mass_budget: float = .0005
     selection_row_block_size: int = 128
     geometry_block_size: int = 512
+
+    def __post_init__(self):
+        if self.reverse_neighbors is None:
+            object.__setattr__(self, "reverse_neighbors", 64 if self.mode == "mass_controlled" else 4)
 
     def validate(self):
         if self.mode not in ('dense', 'sparse', 'mass_controlled'):

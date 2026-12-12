@@ -213,12 +213,18 @@ def main(argv=None):
         fit_parser.add_argument("--output", type=Path, required=True)
         fit_parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
         fit_parser.add_argument("--threads", type=int, default=2)
-        fit_parser.add_argument(
+        limit = fit_parser.add_mutually_exclusive_group()
+        limit.add_argument(
             "--max-iterations",
             type=int,
-            default=None,
-            help="Maximum steps per start, default continues until stopping rule",
+            default=argparse.SUPPRESS,
+            help=("Maximum steps per start (default: inherit saved limit)"
+                  if command == "refit" else "Maximum steps per start (default: stopping rule)"),
         )
+        if command == "refit":
+            limit.add_argument("--no-iteration-limit", dest="max_iterations",
+                               action="store_const", const=None, default=argparse.SUPPRESS,
+                               help="Remove the saved iteration limit")
         if command == "fit":
             add_anndata_options(fit_parser)
     args = parser.parse_args(argv)
@@ -256,9 +262,10 @@ def main(argv=None):
             raise FileExistsError(args.output)
         options = dict(
             device=args.device,
-            max_iterations=args.max_iterations,
             progress=lambda value: print(json.dumps(value), flush=True),
         )
+        if hasattr(args, "max_iterations"):
+            options["max_iterations"] = args.max_iterations
         if args.command == "fit" and args.input.suffix.lower() == ".h5ad":
             model = fit(args.input, **anndata_options(args), **options)
         elif args.command == "fit":

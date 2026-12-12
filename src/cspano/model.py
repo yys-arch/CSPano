@@ -210,22 +210,32 @@ class Model(StateDynamicsModel):
         Returns a position-by-gene array in the supplied gene order. The result is
         a low-dimensional reconstruction, not an observed transcript count.
         """
+        return self._expression_decoder(genes, log_scale)(positions)
+
+    def _expression_decoder(self, genes, log_scale):
         import numpy as np
         import pandas as pd
 
         mapping = getattr(self, "coordinate_map", {})
         if not {"loading", "mean", "coordinate_scale", "gene_ids"} <= mapping.keys():
             raise ValueError("This model has no expression coordinate map; use a gene-space input mode")
-        x = np.asarray(positions, dtype=float)
-        loading = mapping["loading"]
-        if x.ndim != 2 or x.shape[1] != loading.shape[1] or not np.isfinite(x).all():
-            raise ValueError("Positions must be a finite cell-by-coordinate array matching the model")
+        loading = np.asarray(mapping["loading"], dtype=float)
         index = pd.Index(mapping["gene_ids"])
         columns = np.arange(len(index)) if genes is None else index.get_indexer([genes] if isinstance(genes, str) else list(genes))
         if np.any(columns < 0):
             raise ValueError("Requested genes are absent from the expression coordinate map")
-        value = (x * float(mapping["coordinate_scale"])) @ loading[columns].T + mapping["mean"][columns]
-        return value if log_scale else np.expm1(value)
+        inverse = np.linalg.pinv(loading)[:, columns]
+        offset = mapping["mean"][columns]
+        scale = float(mapping["coordinate_scale"])
+
+        def decode(positions):
+            x = np.asarray(positions, dtype=float)
+            if x.ndim != 2 or x.shape[1] != loading.shape[1] or not np.isfinite(x).all():
+                raise ValueError("Positions must be a finite cell-by-coordinate array matching the model")
+            value = (x * scale) @ inverse + offset
+            return value if log_scale else np.expm1(value)
+
+        return decode
 
     def mean_expression(self, times, *, genes=None, log_scale=False, block_size=4096):
         """Return mass-weighted mean reconstructed expression at requested times."""
@@ -237,11 +247,12 @@ class Model(StateDynamicsModel):
             raise ValueError("This model has no expression coordinate map")
         genes = list(mapping["gene_ids"]) if genes is None else ([genes] if isinstance(genes, str) else list(genes))
         times = np.atleast_1d(np.asarray(times, dtype=float))
+        decode = self._expression_decoder(genes, log_scale)
         rows = []
         for time in times:
             mean = np.zeros(len(genes))
             for positions, _, mass in self.iter_state_distribution(time, block_size=block_size):
-                mean += mass @ self.decode_expression(positions, genes=genes, log_scale=log_scale)
+                mean += mass @ decode(positions)
             rows.append(mean)
         return pd.DataFrame(rows, index=pd.Index(times, name="time"), columns=genes)
 
