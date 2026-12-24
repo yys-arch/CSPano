@@ -1,3 +1,4 @@
+
 # CSPano
 
 **Panoramic profiling of cell state dynamics**
@@ -6,18 +7,25 @@
 
 Understanding how cells change over time is fundamental to elucidating biological mechanisms and controlling cell state transitions.
 
-CSPano (Cell State Panorama) is a Python package for inferring cell state dynamics from time-resolved single-cell transcriptomic data. By integrating gene expression profiles, RNA velocity and experimental sampling times, CSPano characterizes the dynamic behaviors of different cell states between successive observation times and examines how these behaviors change throughout a biological process.
+CSPano (Cell State Panorama) is a computational framework and Python package for panoramic profiling of cell state dynamics from time-resolved single-cell transcriptomic data. By integrating gene expression profiles, RNA velocity and experimental sampling times, CSPano jointly infers cell state transitions and state maintenance across successive sampling intervals, characterizing the dynamic behaviors of different cell states at specific biological stages and how these behaviors change over time.
 
-CSPano enables researchers to identify when particular cell state transitions are favored, infer cellular fates, trace the potential cellular origins of emerging cell states, and reconstruct the molecular changes accompanying cell state transitions. These analyses provide a basis for identifying candidate cell states, molecular features and time windows for mechanistic studies and experimental interventions.
+By connecting cell state dynamics across successive stages, CSPano enables researchers to:
+
+- Characterize stage-specific cell state transition preferences and state maintenance.
+- Infer cell fate preferences throughout biological processes.
+- Trace the potential cellular origins of specific cell states.
+- Reconstruct continuous molecular changes between experimental observations.
+
+These analyses help identify candidate cell states, molecular processes and time windows relevant to mechanistic investigations and experimental interventions.
 
 ## Model overview
 
 <p align="center">
-  <img src="docs/fig_overview.png" alt="Overview of the CSPano model and downstream analyses" width="1000"/>
+  <img src="docs/fig_overview.png" alt="Overview of the CSPano framework and downstream analyses" width="1000"/>
 </p>
 
 <p align="center">
-  <em>Overview of CSPano. CSPano characterizes cell state changes across biological stages, models cell state maintenance and transition behaviors, and supports downstream analyses including developmental differentiation, cellular origin tracing and perturbation response characterization.</em>
+  <em>Overview of CSPano. CSPano jointly characterizes cell state transitions and state maintenance across successive biological stages, supporting downstream analyses of stage-specific cell differentiation, cell fate preferences, cellular origins and the temporal progression of molecular changes.</em>
 </p>
 
 ## Installation
@@ -28,45 +36,59 @@ Install from the repository directory with Python 3.10 or later:
 python -m pip install ".[plot]"
 ```
 
-See [installation](docs/installation.md) for RNA velocity estimation and GPU support.
+See the [installation guide](docs/installation.md) for RNA velocity estimation and GPU support.
 
 ## Quickstart
 
-Fit CSPano to an AnnData dataset containing experimental sampling times, expression and precomputed RNA velocity:
+Fit CSPano to an AnnData object containing gene expression profiles, precomputed RNA velocity and experimental sampling times:
 
 ```python
 import anndata as ad
 import cspano as cp
 
 adata = ad.read_h5ad("cells.h5ad")
-model = cp.fit(adata, time_key="day", input_mode="layers",
-               expression_layer="Ms", velocity_layer="velocity")
+
+model = cp.fit(
+    adata,
+    time_key="day",
+    input_mode="layers",
+    expression_layer="Ms",
+    velocity_layer="velocity"
+)
 ```
 
-Compare cell state dynamics between successive sampling times:
+Examine cell state transition preferences across successive sampling intervals:
 
 ```python
 dynamics = model.stage_dynamics(adata.obs["cell_type"])
 interval = model.intervals[0]
-cp.plot_transition_matrix(dynamics["transitions"],
-                          interval.source_stage, interval.target_stage)
+
+cp.plot_transition_matrix(
+    dynamics["transitions"],
+    interval.source_stage,
+    interval.target_stage
+)
 ```
 
 ## Tutorials
 
 - [Data preparation](docs/data_preparation.md)
-- [Comparing cell state dynamics](docs/tutorials/cell_state_dynamics.md)
-- [Inferring cell fates](docs/tutorials/cell_fate.md)
-- [Tracing cellular origins](docs/tutorials/cellular_origins.md)
-- [Reconstructing molecular changes](docs/tutorials/molecular_dynamics.md)
+- [Characterizing stage-specific cell state dynamics](docs/tutorials/cell_state_dynamics.md)
+- [Inferring cell fate preferences](docs/tutorials/cell_fate.md)
+- [Tracing potential cellular origins](docs/tutorials/cellular_origins.md)
+- [Reconstructing temporal molecular changes](docs/tutorials/molecular_dynamics.md)
 
 ## Reproducibility
 
-The four-gene simulation code, input data and numerical source tables are included in [`simulation/`](simulation/). Install CSPano 1.0 from this repository and follow the instructions in [`simulation/README.md`](simulation/README.md). The simulation directory covers the manuscript simulation.
+The code, input data and numerical source tables for the four-gene differentiation simulation presented in the manuscript are available in [`simulation/`](simulation/).
+
+To reproduce the simulation results, install CSPano from this repository and follow the instructions in [`simulation/README.md`](simulation/README.md).
 
 ## Citation
 
-If you use CSPano in your research, please cite *CSPano provides panoramic profiling of cell state dynamics*.
+If you use CSPano in your research, please cite our manuscript:
+
+*CSPano provides panoramic profiling of cell state dynamics.*
 
 ## License
 
